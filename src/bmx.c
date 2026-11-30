@@ -1449,10 +1449,13 @@ DESC_SQN_T newDescriptionSqn(char* newPath, uint8_t exitIfFailure)
 	if (currSqn == 0) {
 
 		if ((file = fopen(path, "r+"))) {
+			int closed;
+
+			// fclose() releases the stream even when it fails, so forget it either way:
 			if ((fscanf(file, "%u", &currSqn) == 1) && (fseek(file, 0, SEEK_SET) == 0) &&
 				(currSqn = (((currSqn + DESC_SQN_SAVE_INTERVAL) / DESC_SQN_SAVE_INTERVAL) * DESC_SQN_SAVE_INTERVAL) + DESC_SQN_REBOOT_ADDS) &&
 				((ret = fprintf(file, "%u", currSqn)) > 0) &&
-				(fclose(file) == 0) && !(file = NULL) && (truncate(path, ret) == 0)) {
+				((closed = fclose(file)), (file = NULL), (closed == 0)) && (truncate(path, ret) == 0)) {
 
 				dbgf_track(DBGT_INFO, "Updating existing %s=%s descSqn=%d", ARG_DSQN_PATH, path, currSqn);
 

@@ -47,13 +47,11 @@
 
 #ifndef BMX7_LIB_IWINFO
 #define BMX7_LIB_IW
-#include <iwlib.h>
+#include <linux/wireless.h>
+#include <linux/genetlink.h>
+#include <linux/nl80211.h>
 #endif
 #include <linux/if_tun.h> /* TUNSETPERSIST, ... */
-//#include <iwlib.h>
-// apt-get install libiw-dev
-//#include <math.h>
-//#include <linux/wireless.h>
 
 #include "list.h"
 #include "control.h"
@@ -261,28 +259,225 @@ IDM_T get_if_req(struct dev_node *dev, struct ifreq *if_req, int siocgi_req)
 
 #ifdef BMX7_LIB_IW
 
+/* Map a frequency in MHz to an IEEE 802.11 channel number, 0 if unknown */
 STATIC_FUNC
-uint16_t get_iwlib_channel(struct dev_node *dev)
+int freq_mhz_to_channel(int mhz)
+{
+	if (mhz == 2484)
+		return 14;
+	if (mhz >= 2412 && mhz < 2484)
+		return (mhz - 2407) / 5;
+	if (mhz == 5935) /* 6 GHz channel 2 */
+		return 2;
+	if (mhz > 5950 && mhz <= 7115)
+		return (mhz - 5950) / 5;
+	if (mhz >= 4910 && mhz <= 4980)
+		return (mhz - 4000) / 5;
+	if (mhz >= 5000 && mhz <= 5925)
+		return (mhz - 5000) / 5;
+	if (mhz >= 58320 && mhz <= 70200)
+		return (mhz - 56160) / 2160;
+	return 0;
+}
+
+/*
+ * Minimal generic-netlink client to query nl80211 (the interface used by iw).
+ * Wireless extensions (SIOCGIWFREQ) are deprecated and refused by many
+ * modern drivers, so they are only used as a fallback.
+ */
+
+/* stable nl80211 ABI value, defined here for older kernel headers */
+#define BMX_NL80211_ATTR_MLO_LINKS 312
+
+#define GENL_RCV_BUF_SIZE 8192
+
+STATIC_FUNC
+struct nlattr *genl_find_attr(void *data, int len, uint16_t type)
+{
+	struct nlattr *nla = (struct nlattr *) data;
+
+	while (len >= NLA_HDRLEN && nla->nla_len >= NLA_HDRLEN && nla->nla_len <= len) {
+
+		if ((nla->nla_type & NLA_TYPE_MASK) == type)
+			return nla;
+
+		len -= NLA_ALIGN(nla->nla_len);
+		nla = (struct nlattr *) (((char *) nla) + NLA_ALIGN(nla->nla_len));
+	}
+
+	return NULL;
+}
+
+/*
+ * Send a generic-netlink request with one attribute and wait for the reply.
+ * Returns the length of the reply attributes (stored at *attrs) or -1.
+ */
+STATIC_FUNC
+int genl_request(int sock, uint16_t family, uint8_t cmd, uint16_t attr_type, const void *attr_data, uint16_t attr_len,
+	char *rbuf, int rbuf_len, void **attrs)
+{
+	static uint32_t seq = 0;
+	struct {
+		struct nlmsghdr nlh;
+		struct genlmsghdr genl;
+		char attrbuf[NLA_HDRLEN + NLA_ALIGN(GENL_NAMSIZ)];
+	} req;
+	struct sockaddr_nl kernel = { .nl_family = AF_NETLINK };
+	struct nlattr *nla = (struct nlattr *) req.attrbuf;
+
+	if (NLA_HDRLEN + attr_len > (int) sizeof(req.attrbuf))
+		return -1;
+
+	memset(&req, 0, sizeof(req));
+	req.nlh.nlmsg_len = NLMSG_LENGTH(GENL_HDRLEN + NLA_HDRLEN + NLA_ALIGN(attr_len));
+	req.nlh.nlmsg_type = family;
+	req.nlh.nlmsg_flags = NLM_F_REQUEST;
+	req.nlh.nlmsg_seq = ++seq;
+	req.genl.cmd = cmd;
+	req.genl.version = 1;
+	nla->nla_type = attr_type;
+	nla->nla_len = NLA_HDRLEN + attr_len;
+	memcpy(req.attrbuf + NLA_HDRLEN, attr_data, attr_len);
+
+	if (sendto(sock, &req, req.nlh.nlmsg_len, 0, (struct sockaddr *) &kernel, sizeof(kernel)) < 0)
+		return -1;
+
+	for (;;) {
+		int len = recv(sock, rbuf, rbuf_len, 0);
+		struct nlmsghdr *nh;
+
+		if (len < 0)
+			return -1;
+
+		for (nh = (struct nlmsghdr *) rbuf; NLMSG_OK(nh, (unsigned int) len); nh = NLMSG_NEXT(nh, len)) {
+
+			if (nh->nlmsg_seq != req.nlh.nlmsg_seq)
+				continue;
+
+			if (nh->nlmsg_type == NLMSG_ERROR || nh->nlmsg_type == NLMSG_DONE)
+				return -1;
+
+			if (nh->nlmsg_type == family && nh->nlmsg_len >= NLMSG_LENGTH(GENL_HDRLEN)) {
+				*attrs = ((char *) NLMSG_DATA(nh)) + GENL_HDRLEN;
+				return nh->nlmsg_len - NLMSG_LENGTH(GENL_HDRLEN);
+			}
+		}
+	}
+}
+
+/* Returns the current frequency (MHz) of an interface via nl80211, or 0 */
+STATIC_FUNC
+uint32_t get_nl80211_freq(const char *ifname)
+{
+	static const char family_name[] = NL80211_GENL_NAME;
+	struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
+	char *rbuf = NULL;
+	void *attrs;
+	struct nlattr *nla;
+	uint16_t family;
+	uint32_t ifindex = if_nametoindex(ifname);
+	uint32_t freq = 0;
+	int sock, len;
+
+	if (!ifindex)
+		return 0;
+
+	if ((sock = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_GENERIC)) < 0)
+		return 0;
+
+	setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+	if (!(rbuf = malloc(GENL_RCV_BUF_SIZE)))
+		goto out;
+
+	/* resolve the nl80211 family id */
+	len = genl_request(sock, GENL_ID_CTRL, CTRL_CMD_GETFAMILY, CTRL_ATTR_FAMILY_NAME,
+		family_name, sizeof(family_name), rbuf, GENL_RCV_BUF_SIZE, &attrs);
+
+	if (len < 0 || !(nla = genl_find_attr(attrs, len, CTRL_ATTR_FAMILY_ID)) || nla->nla_len < NLA_HDRLEN + sizeof(uint16_t))
+		goto out;
+
+	memcpy(&family, ((char *) nla) + NLA_HDRLEN, sizeof(family));
+
+	/* query the interface */
+	len = genl_request(sock, family, NL80211_CMD_GET_INTERFACE, NL80211_ATTR_IFINDEX,
+		&ifindex, sizeof(ifindex), rbuf, GENL_RCV_BUF_SIZE, &attrs);
+
+	if (len < 0)
+		goto out;
+
+	nla = genl_find_attr(attrs, len, NL80211_ATTR_WIPHY_FREQ);
+
+	if (!nla) {
+		/* Multi-link (Wi-Fi 7) interface: use the frequency of the first link */
+		struct nlattr *links = genl_find_attr(attrs, len, BMX_NL80211_ATTR_MLO_LINKS);
+
+		if (links && links->nla_len > NLA_HDRLEN) {
+			struct nlattr *link = (struct nlattr *) (((char *) links) + NLA_HDRLEN);
+			int links_len = links->nla_len - NLA_HDRLEN;
+
+			if (links_len >= NLA_HDRLEN && link->nla_len >= NLA_HDRLEN && link->nla_len <= links_len)
+				nla = genl_find_attr(((char *) link) + NLA_HDRLEN, link->nla_len - NLA_HDRLEN, NL80211_ATTR_WIPHY_FREQ);
+		}
+	}
+
+	if (nla && nla->nla_len >= NLA_HDRLEN + sizeof(uint32_t))
+		memcpy(&freq, ((char *) nla) + NLA_HDRLEN, sizeof(freq));
+
+out:
+	free(rbuf);
+	close(sock);
+	return freq;
+}
+
+/* Returns the current channel via deprecated wireless extensions, or 0 */
+STATIC_FUNC
+int get_wext_channel(const char *ifname)
 {
 	struct iwreq wrq;
-	struct iw_range range;
-	double freq;
-	int channel;
+	double hz;
+	int e;
+
+	memset(&wrq, 0, sizeof(wrq));
+	strncpy(wrq.ifr_name, ifname, IFNAMSIZ - 1);
+
+	if (ioctl(io_sock, SIOCGIWFREQ, &wrq) < 0)
+		return 0;
+
+	if (wrq.u.freq.e == 0 && wrq.u.freq.m >= 0 && wrq.u.freq.m < 1000) {
+		/* driver reported a channel number instead of a frequency */
+		return wrq.u.freq.m;
+	}
+
+	/* frequency is m * 10^e Hz, convert to MHz */
+	hz = wrq.u.freq.m;
+	for (e = wrq.u.freq.e; e > 0; e--)
+		hz *= 10;
+	for (; e < 0; e++)
+		hz /= 10;
+
+	return freq_mhz_to_channel((int) (hz / 1e6 + 0.5));
+}
+
+STATIC_FUNC
+uint16_t get_wifi_channel(struct dev_node *dev)
+{
+	uint32_t freq;
+	int channel = 0;
 
 	assertion(-502783, (strlen(dev->ifname_phy.str)));
 
-	/* Get list of frequencies / channels */
-	if (iw_get_range_info(io_sock, dev->ifname_phy.str, &range) < 0) {
-		dbgf_sys(DBGT_WARN, "No frequency information for dev=%s", dev->ifname_phy.str);
-	} else {
+	if ((freq = get_nl80211_freq(dev->ifname_phy.str)))
+		channel = freq_mhz_to_channel(freq);
+	else
+		channel = get_wext_channel(dev->ifname_phy.str);
 
-		/* Get current frequency / channel and display it */
-		if (iw_get_ext(io_sock, dev->ifname_phy.str, SIOCGIWFREQ, &wrq) >= 0) {
-			freq = iw_freq2float(&(wrq.u.freq));
-			if ((channel = iw_freq_to_channel(freq, &range)) < MAX_DEV_CHANNEL)
-				return channel;
-		}
+	if (!channel) {
+		dbgf_sys(DBGT_WARN, "No frequency information for dev=%s", dev->ifname_phy.str);
 	}
+
+	if (channel > 0 && channel < MAX_DEV_CHANNEL)
+		return channel;
 
 	return 0;
 }
@@ -1983,7 +2178,7 @@ void dev_reconfigure_soft(struct dev_node *dev)
 
 #ifdef BMX7_LIB_IW
 			if (!dev->get_iw_channel)
-				dev->get_iw_channel = get_iwlib_channel;
+				dev->get_iw_channel = get_wifi_channel;
 #endif
 
 			if (!(dev->get_iw_channel) || !(dev->channel = (*(dev->get_iw_channel))(dev)))

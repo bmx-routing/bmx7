@@ -1,4 +1,5 @@
-GIT_REV ?= $(shell [ -r .git ] && git --no-pager log -n 1 --oneline | cut -d " " -f 1 || echo 0)
+BMX_TOPDIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
+GIT_REV ?= $(shell [ -e "$(BMX_TOPDIR)/.git" ] && git -C "$(BMX_TOPDIR)" rev-parse --short=7 HEAD 2>/dev/null || echo 0)
 
 # //TODO: Fix -Wno-address-of-packed-member related reference problems and disabled related compile flag
 CFLAGS += -pedantic -W -Wall -Wstrict-prototypes -Wno-unused-parameter -Wno-address-of-packed-member -Os -g3 -std=gnu99 -DGIT_REV=\"$(GIT_REV)\"

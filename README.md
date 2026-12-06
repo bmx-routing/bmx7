@@ -29,7 +29,7 @@ The following tools and libraries are needed to obtain, compile, and install bmx
 * gcc
 * make
 * build-essential
-* libjson-c-dev zlib1g-dev libiw-dev
+* libjson-c-dev zlib1g-dev
 * libmbedtls-dev ( or mbedtls-2.4.0 from https://tls.mbed.org/download/mbedtls-2.4.0-gpl.tgz)
 
 Optional for static configuration:

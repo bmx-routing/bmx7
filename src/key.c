@@ -177,12 +177,6 @@ int8_t kCol_TRUE(struct key_node *kn)
 }
 
 STATIC_FUNC
-int8_t kCol_FALSE(struct key_node *kn)
-{
-	return NO;
-}
-
-STATIC_FUNC
 int8_t kColCond_listed(uint8_t asRow, struct key_node *kn)
 {
 	struct KeyState *lTarget = &(keyMatrix[KCListed][asRow]);

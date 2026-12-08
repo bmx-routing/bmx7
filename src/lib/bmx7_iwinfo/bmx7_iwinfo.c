@@ -78,7 +78,7 @@ static int32_t linkAvgRateWeight = DEF_LINK_RATE_AVG_WEIGHT;
 
 void get_link_rate(struct dev_node *tDev)
 {
-	IDM_T TODO_use_nl_tiny_lib_instead;
+	//IDM_T TODO_use_nl_tiny_lib_instead;
 
 	if (tDev->linklayer == TYP_DEV_LL_WIFI && tDev->active && (
 		(linkProbeInterval && (!tDev->upd_link_capacities_time || (((TIME_T) (bmx_time - tDev->upd_link_capacities_time)) >= (TIME_T) linkProbeInterval))) ||

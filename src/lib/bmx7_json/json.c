@@ -700,10 +700,14 @@ int32_t opt_json_update_interval(uint8_t cmd, uint8_t _save, struct opt_type *op
 
 		assertion(-501277, (strlen(run_dir) > 3));
 
-		sprintf(tmp_json_dir, "%s/%s", run_dir, DEF_JSON_SUBDIR);
-		sprintf(tmp_orig_dir, "%s/%s", tmp_json_dir, DEF_JSON_ORIG_SUBDIR);
-		sprintf(tmp_desc_dir, "%s/%s", tmp_json_dir, DEF_JSON_DESC_SUBDIR);
-		sprintf(tmp_netjson_dir, "%s/%s", tmp_json_dir, DEF_JSON_NETJSON_SUBDIR);
+		if (snprintf(tmp_json_dir, sizeof(tmp_json_dir), "%s/%s", run_dir, DEF_JSON_SUBDIR) >= (int) sizeof(tmp_json_dir) ||
+			snprintf(tmp_orig_dir, sizeof(tmp_orig_dir), "%s/%s", tmp_json_dir, DEF_JSON_ORIG_SUBDIR) >= (int) sizeof(tmp_orig_dir) ||
+			snprintf(tmp_desc_dir, sizeof(tmp_desc_dir), "%s/%s", tmp_json_dir, DEF_JSON_DESC_SUBDIR) >= (int) sizeof(tmp_desc_dir) ||
+			snprintf(tmp_netjson_dir, sizeof(tmp_netjson_dir), "%s/%s", tmp_json_dir, DEF_JSON_NETJSON_SUBDIR) >= (int) sizeof(tmp_netjson_dir)) {
+
+			dbgf_cn(cn, DBGL_SYS, DBGT_ERR, "%s=%s too long for the json directories", ARG_RUN_DIR, run_dir);
+			return FAILURE;
+		}
 
 		if (check_dir(run_dir, YES/*create*/, YES/*writable*/, NO) == FAILURE)
 			return FAILURE;

@@ -247,7 +247,7 @@ STATIC_FUNC
 void kSetOutAction_listed(struct key_node **knp, struct KeyState *next)
 {
 	assertion(-502347, (knp && *knp));
-	IDM_T TODO_fix_catching_this_when_applying_trusts_or_limits;
+	//IDM_T TODO_fix_catching_this_when_applying_trusts_or_limits;
 	assertion_dbg(-502348, IMPLIES((*knp)->dFriend != TYP_TRUST_LEVEL_NONE, terminating),
 		"Can not have more --%s nodes than allowed via --%s! Terminating, please fix",
 		ARG_SET_TRUSTED, ARG_SET_CREDITS);
@@ -860,7 +860,7 @@ void keyNode_delCredits_(const char* f, GLOBAL_ID_T *kHash, struct key_node *kn,
 
 	kn = kn ? kn : avl_find_item(&key_tree, kHash);
 
-	IDM_T TODO_FIX_THIS;
+	//IDM_T TODO_FIX_THIS;
 	if (!kn)
 		return;
 	assertion(-502391, (kn && kn->bookedState));

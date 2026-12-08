@@ -54,9 +54,6 @@ static CRYPTRSA_T *my_PrivKey = NULL;
 #if (CRYPTLIB >= MBEDTLS_2_8_0 && CRYPTLIB < MBEDTLS_3_0_0)
 //#include "mbedtls/compat-1.3.h"
 #include "mbedtls/config.h"
-#elif (CRYPTLIB >= MBEDTLS_3_0_0 && CRYPTLIB < MBEDTLS_MAX)
-#include "mbedtls/compat-2.x.h"
-//#include "mbedtls/md.h"
 #endif
 
 #include "mbedtls/sha256.h"

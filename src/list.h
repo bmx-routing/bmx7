@@ -27,8 +27,8 @@
  */
 
 
-#ifndef _LIST_H
-#define _LIST_H_
+#ifndef BMX_LIST_H
+#define BMX_LIST_H
 
 #include <stdint.h>
 
@@ -132,4 +132,4 @@ void *plist_del_head(struct bmx_list_head *head);
 		pos = n, n = pos->next)
 
 
-#endif
+#endif /* BMX_LIST_H */

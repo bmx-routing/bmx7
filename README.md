@@ -87,7 +87,7 @@ Finally type "make" to build the image.
 
 ## Packages
 Available packages exist for the following distributions:
-- Arch Linux package(AUR): https://aur.archlinux.org/packages/bmx7/
+- Buildroot package: https://gitlab.com/buildroot.org/buildroot/-/tree/master/package/bmx7
 - Debian Linux package(deb): **Coming soon**
 
 ## FAQ

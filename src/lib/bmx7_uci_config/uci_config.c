@@ -758,7 +758,10 @@ int32_t opt_conf_file(uint8_t cmd, uint8_t _save, struct opt_type *opt, struct o
 
 	} else if (cmd == OPT_SET_POST && bmx_conf_name) {
 
-		sprintf(tmp_path, "%s/%s", conf_path, bmx_conf_name);
+		if (snprintf(tmp_path, sizeof(tmp_path), "%s/%s", conf_path, bmx_conf_name) >= (int) sizeof(tmp_path)) {
+			dbgf_sys(DBGT_ERR, "config file path %s/%s too long", conf_path, bmx_conf_name);
+			return FAILURE;
+		}
 
 		if (check_file(tmp_path, YES/*regular*/, YES/*read*/, YES/*writable*/, NO/*executable*/) == FAILURE)
 			return SUCCESS; //no config file used

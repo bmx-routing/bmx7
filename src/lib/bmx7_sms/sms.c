@@ -313,9 +313,13 @@ int32_t opt_sms(uint8_t cmd, uint8_t _save, struct opt_type *opt, struct opt_par
 
 		assertion(-501280, (strlen(run_dir) > 3));
 
-		sprintf(tmp_sms_dir, "%s/%s", run_dir, DEF_SMS_SUBDIR);
-		sprintf(tmp_sms_rx_dir, "%s/%s", tmp_sms_dir, DEF_SMS_RX_SUBDIR);
-		sprintf(tmp_sms_tx_dir, "%s/%s", tmp_sms_dir, DEF_SMS_TX_SUBDIR);
+		if (snprintf(tmp_sms_dir, sizeof(tmp_sms_dir), "%s/%s", run_dir, DEF_SMS_SUBDIR) >= (int) sizeof(tmp_sms_dir) ||
+			snprintf(tmp_sms_rx_dir, sizeof(tmp_sms_rx_dir), "%s/%s", tmp_sms_dir, DEF_SMS_RX_SUBDIR) >= (int) sizeof(tmp_sms_rx_dir) ||
+			snprintf(tmp_sms_tx_dir, sizeof(tmp_sms_tx_dir), "%s/%s", tmp_sms_dir, DEF_SMS_TX_SUBDIR) >= (int) sizeof(tmp_sms_tx_dir)) {
+
+			dbgf_cn(cn, DBGL_SYS, DBGT_ERR, "%s=%s too long for the sms directories", ARG_RUN_DIR, run_dir);
+			return FAILURE;
+		}
 
 		if (check_dir(run_dir, YES/*create*/, YES/*writable*/, NO) == FAILURE)
 			return FAILURE;

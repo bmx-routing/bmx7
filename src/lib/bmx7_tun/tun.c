@@ -141,7 +141,7 @@ IFNAME_T tun_out_get_free_name(char *typename, char *proposedName)
 	static char ifNameChars[] = "_-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 	memset(&name, 0, sizeof(name));
-	snprintf(name.str + strlen(name.str), IFNAMSIZ - 1 - strlen(name.str), "%s", tun_name_prefix.str);
+	snprintf(name.str + strlen(name.str), IFNAMSIZ - 1 - strlen(name.str), "%.*s", IFNAMSIZ - 2, tun_name_prefix.str);
 
 	assertion(-501447, (IFNAMSIZ - 1 > strlen(name.str)));
 	snprintf(name.str + strlen(name.str), IFNAMSIZ - 1 - strlen(name.str), "%s", typename);

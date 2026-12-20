@@ -84,6 +84,7 @@ void prof_free(struct prof_ctx *p)
 
 static uint8_t prof_check_disabled = 0;
 
+#if defined(EXTREME_PARANOIA) && !defined(NO_ASSERTIONS)
 STATIC_FUNC
 int prof_check(struct prof_ctx *p, int childs)
 {
@@ -96,6 +97,7 @@ int prof_check(struct prof_ctx *p, int childs)
 
 	return FAILURE;
 }
+#endif
 
 void prof_start_(struct prof_ctx *p)
 {

@@ -1,0 +1,62 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu (glibc)
+            container: ''
+          - name: Alpine (musl)
+            container: alpine:latest
+
+    env:
+      # bmx7_iwinfo and bmx7_uci_config are left out: neither distribution
+      # packages libiwinfo or libuci.
+      PLUGINS: evil http_info json sms table topology tun
+
+    steps:
+      - name: Install dependencies (Ubuntu)
+        if: matrix.container == ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential libmbedtls-dev zlib1g-dev libjson-c-dev
+
+      - name: Install dependencies (Alpine)
+        if: matrix.container != ''
+        run: apk add --no-cache build-base linux-headers mbedtls-dev zlib-dev json-c-dev
+
+      - uses: actions/checkout@v5
+
+      - name: Build bmx7
+        run: make -C src GIT_REV="$(echo "$GITHUB_SHA" | cut -c1-7)"
+
+      - name: Build plugins
+        run: make -C src libs GIT_REV="$(echo "$GITHUB_SHA" | cut -c1-7)"
+
+      # src/lib/Makefile keeps going when a plugin fails, so check that
+      # every expected plugin was built.
+      - name: Check plugins
+        run: |
+          rc=0
+          for p in $PLUGINS; do
+            if [ -f "src/lib/bmx7_$p/bmx7_$p.so" ]; then
+              echo "built: bmx7_$p"
+            else
+              echo "::error::plugin bmx7_$p failed to build"
+              rc=1
+            fi
+          done
+          exit $rc
